@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # --- Build stage -----------------------------------------------------------
-FROM rust:slim-bookworm@sha256:e3036f29d25b7c8ff3f27766a8cf672ccb288e352a830952b027cd8bd929476e AS builder
+FROM rust:slim-bookworm@sha256:5419b3197ea2d9fb5bb9ca5c1fcf7d66b8617a0867d71cd4afde89b228aefff0 AS builder
 WORKDIR /app
 
 # Pre-build dependencies as a cacheable layer: compile against stub sources so
