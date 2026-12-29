@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
-use chrono::{NaiveDate, NaiveDateTime};
+use jiff::civil::{date, DateTime};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -22,11 +22,11 @@ const OTHER_TOKEN: &str = "other-token";
 
 struct TestClock {
     unix: Mutex<f64>,
-    local: Mutex<NaiveDateTime>,
+    local: Mutex<DateTime>,
 }
 
 impl TestClock {
-    fn new(unix: f64, local: NaiveDateTime) -> Self {
+    fn new(unix: f64, local: DateTime) -> Self {
         TestClock {
             unix: Mutex::new(unix),
             local: Mutex::new(local),
@@ -38,7 +38,7 @@ impl TestClock {
     fn advance_secs(&self, secs: f64) {
         *self.unix.lock().unwrap() += secs;
     }
-    fn set_local(&self, dt: NaiveDateTime) {
+    fn set_local(&self, dt: DateTime) {
         *self.local.lock().unwrap() = dt;
     }
 }
@@ -47,16 +47,13 @@ impl Clock for TestClock {
     fn now_unix(&self) -> f64 {
         *self.unix.lock().unwrap()
     }
-    fn local_now(&self) -> NaiveDateTime {
+    fn local_now(&self) -> DateTime {
         *self.local.lock().unwrap()
     }
 }
 
-fn local_at(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
-    NaiveDate::from_ymd_opt(y, m, d)
-        .unwrap()
-        .and_hms_opt(h, min, 0)
-        .unwrap()
+fn local_at(y: i16, m: i8, d: i8, h: i8, min: i8) -> DateTime {
+    date(y, m, d).at(h, min, 0, 0)
 }
 
 struct Harness {

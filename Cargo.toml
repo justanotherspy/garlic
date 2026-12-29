@@ -26,7 +26,7 @@ clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "1.1"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jiff = "1.1"
 rand = "0.10"
 ureq = "3"
 tempfile = "3"

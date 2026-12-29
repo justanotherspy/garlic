@@ -5,7 +5,7 @@
 
 use std::io::{self, Write};
 
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 
 use crate::commands::status_json;
 use crate::config::{load_config, Config};
@@ -181,7 +181,7 @@ pub fn hook_prompt(
     remote: Option<&Remote>,
     session_id: &str,
     now: f64,
-    now_local: NaiveDateTime,
+    now_local: DateTime,
     debug: bool,
     out: &mut (impl Write + ?Sized),
 ) -> io::Result<()> {
@@ -197,7 +197,7 @@ pub fn prompt_core(
     remote: Option<&Remote>,
     session_id: &str,
     now: f64,
-    now_local: NaiveDateTime,
+    now_local: DateTime,
     debug: bool,
 ) -> io::Result<Option<Nudge>> {
     let config = load_config(paths);
@@ -255,7 +255,7 @@ pub fn prompt_core(
 /// not counted until the next prompt confirms the user was there. The state
 /// file is written only when a nudge flag actually changed, so a tick a minute
 /// from every open session costs one read.
-pub fn hook_tick(paths: &Paths, now: f64, now_local: NaiveDateTime) -> io::Result<Option<Nudge>> {
+pub fn hook_tick(paths: &Paths, now: f64, now_local: DateTime) -> io::Result<Option<Nudge>> {
     let config = load_config(paths);
     let mut state = load_state(paths, config.reset_hour);
     let live = live_view(&state, &config, now, Project::AgentOnly);
@@ -342,7 +342,7 @@ mod tests {
     use super::*;
     use crate::intervals::{Kind, OpenCursor};
     use crate::state::{current_date, load_state, State};
-    use chrono::NaiveDate;
+    use jiff::civil::date;
     use tempfile::TempDir;
 
     const NOW: f64 = 1710567900.0;
@@ -375,11 +375,8 @@ mod tests {
         }
     }
 
-    fn local(h: u32, min: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 3, 16)
-            .unwrap()
-            .and_hms_opt(h, min, 0)
-            .unwrap()
+    fn local(h: i8, min: i8) -> DateTime {
+        date(2026, 3, 16).at(h, min, 0, 0)
     }
 
     /// A state with one open cursor for session `sid`.

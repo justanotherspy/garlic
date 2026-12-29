@@ -8,7 +8,8 @@
 
 use std::collections::HashSet;
 
-use chrono::{Duration, Timelike};
+use jiff::civil::DateTime;
+use jiff::{ToSpan, ZonedDateTime};
 
 use crate::model::{HistoryEntry, Interval, Kind, OpenCursor, State, TimeConfig, HISTORY_MAX};
 
@@ -175,7 +176,7 @@ pub trait Clock: Send + Sync {
     /// Seconds since the Unix epoch (server clock).
     fn now_unix(&self) -> f64;
     /// Current local wall-clock time, honoring the process timezone.
-    fn local_now(&self) -> chrono::NaiveDateTime;
+    fn local_now(&self) -> DateTime;
 }
 
 /// Production clock backed by the system time and local timezone.
@@ -189,8 +190,8 @@ impl Clock for SystemClock {
             .unwrap_or(0.0)
     }
 
-    fn local_now(&self) -> chrono::NaiveDateTime {
-        chrono::Local::now().naive_local()
+    fn local_now(&self) -> DateTime {
+        ZonedDateTime::now().datetime()
     }
 }
 
@@ -198,10 +199,10 @@ impl Clock for SystemClock {
 /// `reset_hour` rather than midnight (mirrors `state.py::_current_date`).
 pub fn current_date(reset_hour: u32, clock: &dyn Clock) -> String {
     let mut now = clock.local_now();
-    if now.hour() < reset_hour {
-        now -= Duration::days(1);
+    if (now.hour() as u32) < reset_hour {
+        now -= 1.day();
     }
-    now.format("%Y-%m-%d").to_string()
+    now.strftime("%Y-%m-%d").to_string()
 }
 
 /// Apply the daily rollover: if the stored date is not today, archive the
@@ -309,7 +310,7 @@ pub fn check_bedtime(state: &mut State, config: &TimeConfig, clock: &dyn Clock) 
         return false;
     }
     let bedtime_hour = (config.reset_hour + 24 - 1) % 24;
-    if clock.local_now().hour() == bedtime_hour {
+    if clock.local_now().hour() as u32 == bedtime_hour {
         state.bedtime_nudge_given = true;
         return true;
     }
@@ -383,30 +384,26 @@ pub fn merge_intervals(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date;
     use std::sync::Mutex;
 
     /// Test clock with a settable unix time and local datetime.
     struct FixedClock {
         unix: Mutex<f64>,
-        local: Mutex<chrono::NaiveDateTime>,
+        local: Mutex<DateTime>,
     }
 
     impl FixedClock {
         fn new(unix: f64) -> Self {
             FixedClock {
                 unix: Mutex::new(unix),
-                local: Mutex::new(
-                    chrono::NaiveDate::from_ymd_opt(2026, 3, 16)
-                        .unwrap()
-                        .and_hms_opt(12, 0, 0)
-                        .unwrap(),
-                ),
+                local: Mutex::new(date(2026, 3, 16).at(12, 0, 0, 0)),
             }
         }
         fn set_unix(&self, v: f64) {
             *self.unix.lock().unwrap() = v;
         }
-        fn set_local(&self, dt: chrono::NaiveDateTime) {
+        fn set_local(&self, dt: DateTime) {
             *self.local.lock().unwrap() = dt;
         }
     }
@@ -415,7 +412,7 @@ mod tests {
         fn now_unix(&self) -> f64 {
             *self.unix.lock().unwrap()
         }
-        fn local_now(&self) -> chrono::NaiveDateTime {
+        fn local_now(&self) -> DateTime {
             *self.local.lock().unwrap()
         }
     }
@@ -627,12 +624,7 @@ mod tests {
     fn current_date_shifts_before_reset_hour() {
         let clock = FixedClock::new(0.0);
         // 01:30 local on 2026-03-16, reset_hour 2 -> still 2026-03-15
-        clock.set_local(
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 16)
-                .unwrap()
-                .and_hms_opt(1, 30, 0)
-                .unwrap(),
-        );
+        clock.set_local(date(2026, 3, 16).at(1, 30, 0, 0));
         assert_eq!(current_date(2, &clock), "2026-03-15");
     }
 
@@ -668,12 +660,7 @@ mod tests {
     fn bedtime_fires_once_in_window() {
         let clock = FixedClock::new(0.0);
         // reset_hour 2 -> bedtime hour 1
-        clock.set_local(
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 16)
-                .unwrap()
-                .and_hms_opt(1, 15, 0)
-                .unwrap(),
-        );
+        clock.set_local(date(2026, 3, 16).at(1, 15, 0, 0));
         let mut state = State::default();
         assert!(check_bedtime(&mut state, &config(), &clock));
         assert!(state.bedtime_nudge_given);
@@ -684,12 +671,7 @@ mod tests {
     #[test]
     fn bedtime_outside_window() {
         let clock = FixedClock::new(0.0);
-        clock.set_local(
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 16)
-                .unwrap()
-                .and_hms_opt(12, 0, 0)
-                .unwrap(),
-        );
+        clock.set_local(date(2026, 3, 16).at(12, 0, 0, 0));
         let mut state = State::default();
         assert!(!check_bedtime(&mut state, &config(), &clock));
     }

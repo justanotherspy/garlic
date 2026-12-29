@@ -391,7 +391,7 @@ and documented in [`backend/README.md`](backend/README.md).
 
 **No prompt injection risk.** The nudge messages output by garlic's hooks are hardcoded in the project. There is no mechanism for external input to influence what gets sent to your agent. You can audit every possible message in [`src/nudges.rs`](src/nudges.rs).
 
-**Minimal, audited dependencies.** Rust's standard library has no TOML parser, argument parser, or HTTP client, so garlic relies on a small set of widely-used crates (clap, serde, toml, chrono, rand, ureq, tempfile, dirs). They are pinned via the committed `Cargo.lock`, and CI runs `cargo audit` on both the CLI and the backend against the RustSec advisory database on every pull request and every push to main. garlic runs on every prompt you send, so the supply chain is kept small and auditable on purpose.
+**Minimal, audited dependencies.** Rust's standard library has no TOML parser, argument parser, or HTTP client, so garlic relies on a small set of widely-used crates (clap, serde, toml, jiff, rand, ureq, tempfile, dirs). They are pinned via the committed `Cargo.lock`, and CI runs `cargo audit` on both the CLI and the backend against the RustSec advisory database on every pull request and every push to main. garlic runs on every prompt you send, so the supply chain is kept small and auditable on purpose.
 
 **No data leaves your machine by default.** All state lives in `~/.garlic/` and is never transmitted anywhere. There are two opt-in exceptions: the daily update check, which fetches the latest version number from crates.io when you run `garlic version`; and the shared-state backend, which (only when you set `$GARLIC_URL`/`$GARLIC_TOKEN`) sends your time-tracking events to the server you choose to self-host.
 

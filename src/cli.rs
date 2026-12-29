@@ -3,8 +3,8 @@
 use std::io::{self, Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::Local;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use jiff::{civil::DateTime, ZonedDateTime};
 
 use crate::commands::{
     cmd_ignore, cmd_reset, cmd_set, cmd_setup, cmd_status, cmd_statusline, cmd_sync, cmd_version,
@@ -197,7 +197,7 @@ pub fn run() -> i32 {
             json,
             week,
             month,
-            Local::now().naive_local(),
+            ZonedDateTime::now().datetime(),
             &mut out,
             &mut err,
         ),
@@ -236,7 +236,7 @@ fn run_hook(
     let session_id = parse_session_id(&buf);
 
     let now = unix_now();
-    let now_local = Local::now().naive_local();
+    let now_local = ZonedDateTime::now().datetime();
     // Hooks are local-first: they always account time into `state.toml` and
     // never block on the network. When a backend is configured they sync only
     // if `GARLIC_SYNC=blocking` is set (the ephemeral/managed-host case).
@@ -281,7 +281,7 @@ fn run_hook_json(
     event: HookEvent,
     session_id: &str,
     now: f64,
-    now_local: chrono::NaiveDateTime,
+    now_local: DateTime,
     debug: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
