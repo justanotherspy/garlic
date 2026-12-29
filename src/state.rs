@@ -3,7 +3,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 
-use chrono::{Local, NaiveDateTime, Timelike};
+use jiff::civil::DateTime;
+use jiff::{ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::intervals::{Interval, OpenCursor};
@@ -72,17 +73,17 @@ impl State {
 /// If it's before `reset_hour` (e.g. 2 AM) we still consider it the previous
 /// day for tracking purposes.
 pub fn current_date(reset_hour: i64) -> String {
-    current_date_at(reset_hour, Local::now().naive_local())
+    current_date_at(reset_hour, ZonedDateTime::now().datetime())
 }
 
 /// `current_date` with an injected clock, for deterministic tests.
-pub fn current_date_at(reset_hour: i64, now: NaiveDateTime) -> String {
+pub fn current_date_at(reset_hour: i64, now: DateTime) -> String {
     let shifted = if (now.hour() as i64) < reset_hour {
-        now - chrono::Duration::days(1)
+        now - 1.day()
     } else {
         now
     };
-    shifted.format("%Y-%m-%d").to_string()
+    shifted.strftime("%Y-%m-%d").to_string()
 }
 
 /// Load state from disk, resetting if the date has rolled over.
@@ -161,7 +162,7 @@ pub fn save_state(paths: &Paths, state: &State) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::intervals::Kind;
-    use chrono::NaiveDate;
+    use jiff::civil::date;
     use tempfile::TempDir;
 
     fn paths() -> (TempDir, Paths) {
@@ -171,11 +172,8 @@ mod tests {
         (tmp, paths)
     }
 
-    fn dt(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, m, d)
-            .unwrap()
-            .and_hms_opt(h, min, 0)
-            .unwrap()
+    fn dt(y: i16, m: i8, d: i8, h: i8, min: i8) -> DateTime {
+        date(y, m, d).at(h, min, 0, 0)
     }
 
     #[test]

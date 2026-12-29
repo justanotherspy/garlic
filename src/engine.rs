@@ -4,7 +4,7 @@
 //! under test. `now` is a Unix timestamp in seconds (matching `time.time()`);
 //! `now_local` is the wall-clock time used only for the bedtime window.
 
-use chrono::{NaiveDateTime, Timelike};
+use jiff::civil::DateTime;
 
 use crate::config::Config;
 use crate::intervals::{breakdown, push_interval, Interval, Kind, OpenCursor};
@@ -289,7 +289,7 @@ pub fn check_thresholds_at(state: &mut State, config: &Config, accumulated: f64)
 ///
 /// The bedtime window is the hour before `reset_hour` (e.g. 1 AM if reset is
 /// 2 AM).
-pub fn check_bedtime(state: &mut State, config: &Config, now_local: NaiveDateTime) -> bool {
+pub fn check_bedtime(state: &mut State, config: &Config, now_local: DateTime) -> bool {
     if state.bedtime_nudge_given {
         return false;
     }
@@ -308,7 +308,7 @@ pub fn check_bedtime(state: &mut State, config: &Config, now_local: NaiveDateTim
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
+    use jiff::civil::date;
 
     const NOW: f64 = 1710567900.0;
 
@@ -545,11 +545,8 @@ mod tests {
         assert!(s.intervals.iter().any(|i| i.session_id == "migrated"));
     }
 
-    fn dt(h: u32, min: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 3, 16)
-            .unwrap()
-            .and_hms_opt(h, min, 0)
-            .unwrap()
+    fn dt(h: i8, min: i8) -> DateTime {
+        date(2026, 3, 16).at(h, min, 0, 0)
     }
 
     #[test]

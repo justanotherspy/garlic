@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
+use jiff::civil::{Date, DateTime};
+use jiff::ToSpan;
 
 use crate::cli::unix_now;
 use crate::config::{load_config, save_config, Config, CONFIG_KEYS, VALID_NUDGE_STYLES};
@@ -63,9 +64,9 @@ fn progress_bar(fraction: f64, width: usize) -> String {
 }
 
 /// Apply the daily reset-hour shift to a wall-clock time.
-fn shift(now_local: NaiveDateTime, reset_hour: i64) -> NaiveDateTime {
+fn shift(now_local: DateTime, reset_hour: i64) -> DateTime {
     if (now_local.hour() as i64) < reset_hour {
-        now_local - Duration::days(1)
+        now_local - 1.day()
     } else {
         now_local
     }
@@ -178,7 +179,7 @@ pub fn cmd_status(
     json: bool,
     week: bool,
     month: bool,
-    now_local: NaiveDateTime,
+    now_local: DateTime,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -192,7 +193,7 @@ pub fn cmd_status(
     // total.
     if week || month {
         let today = shift(now_local, config.reset_hour).date();
-        let state = load_state_for_date(paths, &today.format("%Y-%m-%d").to_string());
+        let state = load_state_for_date(paths, &today.strftime("%Y-%m-%d").to_string());
         return if week {
             week_core(&state, &config, today, out)
         } else {
@@ -432,8 +433,8 @@ fn statusline_core(state: &State, config: &Config, now: f64, out: &mut dyn Write
     0
 }
 
-fn week_core(state: &State, config: &Config, today: NaiveDate, out: &mut dyn Write) -> i32 {
-    let today_str = today.format("%Y-%m-%d").to_string();
+fn week_core(state: &State, config: &Config, today: Date, out: &mut dyn Write) -> i32 {
+    let today_str = today.strftime("%Y-%m-%d").to_string();
     let mut history_map: BTreeMap<String, f64> = BTreeMap::new();
     for entry in &state.history {
         history_map.insert(entry.date.clone(), entry.minutes);
@@ -452,14 +453,14 @@ fn week_core(state: &State, config: &Config, today: NaiveDate, out: &mut dyn Wri
     let mut total = 0.0;
     let mut under_target = 0;
     for i in (0..=6).rev() {
-        let d = today - Duration::days(i);
-        let date_str = d.format("%Y-%m-%d").to_string();
+        let d = today - i.days();
+        let date_str = d.strftime("%Y-%m-%d").to_string();
         let minutes = if date_str == today_str {
             state.accumulated_minutes
         } else {
             history_map.get(&date_str).copied().unwrap_or(0.0)
         };
-        let day_label = d.format("%a %m/%d").to_string();
+        let day_label = d.strftime("%a %m/%d").to_string();
         let time_str = format_duration(minutes);
         let fraction = if bar_max > 0 {
             minutes / bar_max as f64
@@ -488,8 +489,8 @@ fn week_core(state: &State, config: &Config, today: NaiveDate, out: &mut dyn Wri
     0
 }
 
-fn stats_core(state: &State, today: NaiveDate, out: &mut dyn Write) -> i32 {
-    let today_str = today.format("%Y-%m-%d").to_string();
+fn stats_core(state: &State, today: Date, out: &mut dyn Write) -> i32 {
+    let today_str = today.strftime("%Y-%m-%d").to_string();
     let mut history_map: BTreeMap<String, f64> = BTreeMap::new();
     for entry in &state.history {
         history_map.insert(entry.date.clone(), entry.minutes);
@@ -501,7 +502,7 @@ fn stats_core(state: &State, today: NaiveDate, out: &mut dyn Write) -> i32 {
     }
 
     // This calendar month.
-    let month_prefix = today.format("%Y-%m").to_string();
+    let month_prefix = today.strftime("%Y-%m").to_string();
     let month_entries: Vec<f64> = history_map
         .iter()
         .filter(|(d, _)| d.starts_with(&month_prefix))
@@ -533,26 +534,26 @@ fn stats_core(state: &State, today: NaiveDate, out: &mut dyn Write) -> i32 {
     // Current streak: consecutive days ending today (or yesterday if today=0).
     let mut current_streak = 0;
     let mut cursor = today;
-    if !active_dates.contains(&cursor.format("%Y-%m-%d").to_string()) {
-        cursor -= Duration::days(1);
+    if !active_dates.contains(&cursor.strftime("%Y-%m-%d").to_string()) {
+        cursor -= 1.day();
     }
-    while active_dates.contains(&cursor.format("%Y-%m-%d").to_string()) {
+    while active_dates.contains(&cursor.strftime("%Y-%m-%d").to_string()) {
         current_streak += 1;
-        cursor -= Duration::days(1);
+        cursor -= 1.day();
     }
 
     // Longest streak across sorted active dates.
     let mut longest_streak = 0;
-    let mut sorted: Vec<NaiveDate> = active_dates
+    let mut sorted: Vec<Date> = active_dates
         .iter()
-        .filter_map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+        .filter_map(|s| Date::strptime("%Y-%m-%d", s).ok())
         .collect();
     sorted.sort_unstable();
     if !sorted.is_empty() {
         longest_streak = 1;
         let mut run = 1;
         for i in 1..sorted.len() {
-            if (sorted[i] - sorted[i - 1]).num_days() == 1 {
+            if sorted[i - 1].tomorrow().ok() == Some(sorted[i]) {
                 run += 1;
                 longest_streak = longest_streak.max(run);
             } else {
@@ -562,11 +563,11 @@ fn stats_core(state: &State, today: NaiveDate, out: &mut dyn Write) -> i32 {
     }
 
     // Rolling 30 days (inclusive of today).
-    let thirty_ago = today - Duration::days(29);
+    let thirty_ago = today - 29.days();
     let mut rolling_total = 0.0;
     let mut rolling_active = 0;
     for (d, m) in &history_map {
-        if let Ok(date) = NaiveDate::parse_from_str(d, "%Y-%m-%d") {
+        if let Ok(date) = Date::strptime("%Y-%m-%d", d) {
             if thirty_ago <= date && date <= today {
                 rolling_total += m;
                 if *m > 0.0 {
@@ -597,7 +598,7 @@ fn stats_core(state: &State, today: NaiveDate, out: &mut dyn Write) -> i32 {
         );
     }
     if let Some((date, minutes)) = &busiest {
-        if let Ok(b) = NaiveDate::parse_from_str(date, "%Y-%m-%d") {
+        if let Ok(b) = Date::strptime("%Y-%m-%d", date) {
             let label = format!(
                 "{} {} {:02}",
                 weekday_abbr(b),
@@ -640,9 +641,9 @@ fn plural(n: i64) -> &'static str {
     }
 }
 
-fn weekday_abbr(d: NaiveDate) -> &'static str {
+fn weekday_abbr(d: Date) -> &'static str {
     const WEEKDAY_ABBR: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    WEEKDAY_ABBR[d.weekday().num_days_from_monday() as usize]
+    WEEKDAY_ABBR[d.weekday().to_monday_zero_offset() as usize]
 }
 
 pub fn cmd_ignore(
@@ -1858,11 +1859,8 @@ mod tests {
 
     // --- cmd_stats ---
 
-    fn dt(y: i32, m: u32, d: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, m, d)
-            .unwrap()
-            .and_hms_opt(10, 0, 0)
-            .unwrap()
+    fn dt(y: i16, m: i8, d: i8) -> DateTime {
+        jiff::civil::date(y, m, d).at(10, 0, 0, 0)
     }
 
     fn write_state_with_history(
