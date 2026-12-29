@@ -79,3 +79,9 @@ jobs:
 
       - name: Audit dependencies
         run: cargo audit
+
+      # The backend is a crate of its own, with its own Cargo.lock.
+      - name: Audit backend dependencies
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: cargo audit
